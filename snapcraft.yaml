@@ -52,6 +52,7 @@ parts:
       - libnss3
       - libsecret-1-0
       - libxss1
+      - openjdk-25-jre-headless
       - xdg-utils
 
     override-build: |
@@ -78,11 +79,40 @@ parts:
       cp -a release/linux-unpacked/. \
         "$CRAFT_PART_INSTALL/opt/ftb-app/"
 
-      # Electron's setuid Chromium sandbox is not normally usable inside a
-      # strictly confined snap, so disable Electron's internal sandbox.
       install -d "$CRAFT_PART_INSTALL/bin"
       cat > "$CRAFT_PART_INSTALL/bin/ftb-app-launch" <<'EOF'
       #!/bin/sh
+      set -eu
+
+      # FTB expects a mutable Adoptium installation under .ftba/runtime.
+      # Provide the same layout using the staged distro JRE instead of
+      # downloading and extracting another JRE every time it is validated.
+      runtime="$SNAP_USER_DATA/.ftba/runtime"
+      if [ ! -x "$runtime/bin/java" ]; then
+        java_home=
+        for candidate in "$SNAP"/usr/lib/jvm/java-25-openjdk-*; do
+          if [ -x "$candidate/bin/java" ]; then
+            java_home="$candidate"
+            break
+          fi
+        done
+
+        if [ -z "$java_home" ]; then
+          echo "FTB App: bundled OpenJDK 25 runtime not found" >&2
+          exit 1
+        fi
+
+        mkdir -p "$runtime"
+        for entry in bin conf legal lib release; do
+          if [ -e "$java_home/$entry" ] && [ ! -e "$runtime/$entry" ] && [ ! -L "$runtime/$entry" ]; then
+            ln -s "$java_home/$entry" "$runtime/$entry"
+          fi
+        done
+        printf '%s\n' 25 > "$runtime/.java-version"
+      fi
+
+      # Electron's setuid Chromium sandbox is not normally usable inside a
+      # strictly confined snap, so disable Electron's internal sandbox.
       exec "$SNAP/opt/ftb-app/ftb-app" --no-sandbox "$@"
       EOF
       chmod 755 "$CRAFT_PART_INSTALL/bin/ftb-app-launch"
