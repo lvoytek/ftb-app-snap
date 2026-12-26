@@ -108,8 +108,9 @@ parts:
             ln -s "$java_home/$entry" "$runtime/$entry"
           fi
         done
-        printf '%s\n' 25 > "$runtime/.java-version"
       fi
+
+      printf '%s' 25 > "$runtime/.java-version"
 
       # Electron's setuid Chromium sandbox is not normally usable inside a
       # strictly confined snap, so disable Electron's internal sandbox.
