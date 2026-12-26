@@ -1,8 +1,8 @@
 name: ftb-app
-title: FTB App
+title: FTB Electron App
 base: core24
 adopt-info: ftb-app
-summary: Discover, install, and play Feed The Beast Minecraft modpacks
+summary: Explore and manage FTB modpacks!
 description: |
   The FTB App is the desktop launcher for Feed The Beast. It lets you
   browse, install, update, and launch FTB Minecraft modpacks.
@@ -58,7 +58,7 @@ parts:
     override-build: |
       set -eux
 
-      # Upstream uses npm and Vite. Build the Java subprocess and licenses
+      # Build the Java subprocess and licenses with npm and Vite as
       # required by electron-builder.yml before packaging the Electron app.
       npm ci
       npm run gen:license
