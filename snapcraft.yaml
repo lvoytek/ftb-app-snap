@@ -94,9 +94,10 @@ parts:
       Name=FTB App
       Comment=Discover, install, and play FTB Minecraft modpacks
       Exec=ftb-app %U
-      Icon=ftb-app
+      Icon=${SNAP}/meta/gui/ftb-app.png
       Terminal=false
       Categories=Game;
+      StartupWMClass=FTB Electron App
       EOF
 
       # Use an Electron-builder icon when one is supplied by the repository.
