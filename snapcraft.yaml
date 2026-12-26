@@ -1,0 +1,109 @@
+name: ftb-app
+title: FTB App
+base: core24
+adopt-info: ftb-app
+summary: Discover, install, and play Feed The Beast Minecraft modpacks
+description: |
+  The FTB App is the desktop launcher for Feed The Beast. It lets you
+  browse, install, update, and launch FTB Minecraft modpacks.
+
+grade: stable
+confinement: strict
+
+apps:
+  ftb-app:
+    command: bin/ftb-app-launch
+    desktop: meta/gui/ftb-app.desktop
+    extensions:
+      - gnome
+    plugs:
+      - audio-playback
+      - home
+      - network
+      - network-bind
+      - removable-media
+
+parts:
+  ftb-app:
+    plugin: nil
+    source: https://github.com/FTBTeam/FTB-App.git
+    source-depth: 1
+
+    build-snaps:
+      - node/24/stable
+
+    build-packages:
+      - build-essential
+      - git
+      - python3
+      - libsecret-1-dev
+      - openjdk-25-jdk-headless
+
+    stage-packages:
+      - libasound2
+      - libatk-bridge2.0-0
+      - libgbm1
+      - libgtk-3-0
+      - libnss3
+      - libsecret-1-0
+      - libxss1
+      - xdg-utils
+
+    override-build: |
+      set -eux
+
+      # Upstream uses npm and Vite. Build the Java subprocess and licenses
+      # required by electron-builder.yml before packaging the Electron app.
+      npm ci
+      npm run gen:license
+
+      # Use Ubuntu's OpenJDK 25 rather than downloading an Adoptium JDK.
+      sed -i '/vendor = JvmVendorSpec.ADOPTIUM/d' subprocess/build.gradle
+      (
+        cd subprocess
+        GRADLE_OPTS=-Dorg.gradle.daemon=false ./gradlew clean build -si
+      )
+      npm run build -- --linux dir --publish never
+
+      craftctl set version="$(node -p 'require("./package.json").version')"
+
+      test -x release/linux-unpacked/ftb-app
+
+      install -d "$CRAFT_PART_INSTALL/opt/ftb-app"
+      cp -a release/linux-unpacked/. \
+        "$CRAFT_PART_INSTALL/opt/ftb-app/"
+
+      # Electron's setuid Chromium sandbox is not normally usable inside a
+      # strictly confined snap, so disable Electron's internal sandbox.
+      install -d "$CRAFT_PART_INSTALL/bin"
+      cat > "$CRAFT_PART_INSTALL/bin/ftb-app-launch" <<'EOF'
+      #!/bin/sh
+      exec "$SNAP/opt/ftb-app/ftb-app" --no-sandbox "$@"
+      EOF
+      chmod 755 "$CRAFT_PART_INSTALL/bin/ftb-app-launch"
+
+      install -d "$CRAFT_PART_INSTALL/meta/gui"
+      cat > "$CRAFT_PART_INSTALL/meta/gui/ftb-app.desktop" <<'EOF'
+      [Desktop Entry]
+      Type=Application
+      Name=FTB App
+      Comment=Discover, install, and play FTB Minecraft modpacks
+      Exec=ftb-app %U
+      Icon=ftb-app
+      Terminal=false
+      Categories=Game;
+      EOF
+
+      # Use an Electron-builder icon when one is supplied by the repository.
+      for icon in \
+        resources/icon.png \
+        build/icon.png \
+        build/icons/512x512.png \
+        build/icons/256x256.png
+      do
+        if [ -f "$icon" ]; then
+          install -Dm644 "$icon" \
+            "$CRAFT_PART_INSTALL/meta/gui/ftb-app.png"
+          break
+        fi
+      done
